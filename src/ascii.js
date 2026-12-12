@@ -5,14 +5,21 @@
    แปลงสี -> ตัวอักษร แล้ววาดลงจอจริง
    dissolve = 0 คือปกติ, 0..1.1 คือกำลังสลาย (ช่องที่ thr < dissolve หายไปแล้ว)
    ===================================================================== */
-const LOVE_TAG = ["i", "love", "you"];
-function drawAscii(frame, dissolve, flicker, now) {
-  const d = frame.data;
+let smoothBuf = null, lastNow = 0;   // สีที่ผสมข้ามเฟรมแล้ว (ทำให้ตัวอักษรเปลี่ยนนุ่มๆ ไม่กระพริบ)
+
+function drawAscii(frame, dissolve, now) {
+  // ผสมสีเฟรมนี้เข้ากับเฟรมก่อนๆ: ค่าใหม่ค่อยๆ ไหลเข้าแทนค่าเก่าภายในราว SMOOTH_TAU วินาที
+  if (!smoothBuf || smoothBuf.length !== frame.data.length || now < lastNow) {
+    smoothBuf = Float32Array.from(frame.data);
+  } else {
+    const k = 1 - Math.exp(-(now - lastNow) / SMOOTH_TAU);
+    const src = frame.data;
+    for (let i = 0; i < src.length; i++) smoothBuf[i] += (src[i] - smoothBuf[i]) * k;
+  }
+  lastNow = now;
+  const d = smoothBuf;
   ctx.font = asciiFont; ctx.textBaseline = 'top';
   let count = 0;
-  // ตำแหน่งตัวอักษร "i love you" บนด้ามช่อ (เรียงลงแนวตั้ง)
-  const tagCol = Math.round(B.cx);
-  const tagRow0 = Math.round((B.cy + 1.35 * B.R) * ASP);
 
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols; i++) {
@@ -24,13 +31,14 @@ function drawAscii(frame, dissolve, flicker, now) {
         const th = thr[idx];
         if (th < dissolve) continue;                       // หายไปแล้ว
         if (th < dissolve + 0.1) {                         // กำลังจะหาย -> กลายเป็นโค้ดสีเขียว/ฟ้า
-          ctx.fillStyle = Math.random() < 0.5 ? '#5fc796' : '#62a9cc';
-          ctx.fillText(GLITCH[(Math.random() * GLITCH.length) | 0], x, y);
+          const step = (now * 6) | 0;                      // เปลี่ยนตัวอักษร 6 ครั้ง/วินาที ไม่ใช่ทุกเฟรม
+          ctx.fillStyle = (idx + step) % 2 ? '#5fc796' : '#62a9cc';
+          ctx.fillText(GLITCH[(idx * 7 + step) % GLITCH.length], x, y);
           count++; continue;
         }
       }
 
-      const r = d[o], g = d[o + 1], b = d[o + 2];
+      const r = d[o] | 0, g = d[o + 1] | 0, b = d[o + 2] | 0;
       const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
       if (mx < 60) continue;                               // ขอบกลีบมืด -> เว้นว่าง ให้เห็นเป็นกลีบๆ
       // ความหนาตัวอักษร = มากกว่าระหว่าง "ความสว่าง" กับ "ความสดของสี"
@@ -39,7 +47,6 @@ function drawAscii(frame, dissolve, flicker, now) {
       const vivid = mx ? (mx - mn) / mx * (mx / 255) : 0;
       const dens = Math.max(lum * 1.7, vivid * 1.5);
       let ch = RAMP[Math.min(RAMP.length - 1, (dens * (RAMP.length - 1)) | 0)];
-      if (flicker && Math.random() < 0.004) ch = RAMP[(Math.random() * RAMP.length) | 0];
 
       // "กำลังเขียน": ช่องที่เพิ่งมีตัวอักษรครั้งแรก เริ่มจากจุดหมึกจางๆ แล้วค่อยๆ ชัดเป็นตัวจริง
       if (seen[idx] < 0) seen[idx] = now;
@@ -47,17 +54,6 @@ function drawAscii(frame, dissolve, flicker, now) {
       if (ink < 0.35) ch = ink < 0.15 ? '.' : ':';
       const fade = 0.15 + 0.85 * ink;
 
-      // ข้อความ "i / love / you" บนด้ามช่อ เว้นขอบ 1 ช่องให้อ่านออก
-      const k = j - tagRow0;
-      if (k >= 0 && k < LOVE_TAG.length * 2 && k % 2 === 0) {
-        const word = LOVE_TAG[k / 2], c0 = tagCol - (word.length >> 1);
-        if (i >= c0 - 1 && i <= c0 + word.length) {
-          if (i === c0 - 1 || i === c0 + word.length) continue;   // ช่องว่างกั้นซ้ายขวา
-          ctx.fillStyle = `rgba(243,230,224,${fade.toFixed(2)})`;
-          ctx.fillText(word[i - c0], x, y);
-          count++; continue;
-        }
-      }
       // สีจริงของจุดนั้น เร่งให้สดขึ้น
       const boost = 1.1;
       const R8 = Math.min(255, r * boost) | 0, G8 = Math.min(255, g * boost) | 0, B8 = Math.min(255, b * boost) | 0;
@@ -69,5 +65,31 @@ function drawAscii(frame, dissolve, flicker, now) {
       count++;
     }
   }
+  if (frame.tag) drawTagCard(frame.tag, dissolve);
   return count;
+}
+
+// การ์ดป้าย "i love you" ปลายเชือก: วาดเป็นรูปจริง (ไม่ใช่ ASCII) ตัวหนังสือจะได้อ่านชัด
+function drawTagCard(tag, dissolve) {
+  const alpha = tag.a * (1 - clamp(dissolve / 1.1, 0, 1));
+  if (alpha <= 0.01) return;
+  const unit = B.R * cellW;                                  // 1 หน่วยรัศมีช่อ = กี่พิกเซลบนจอ
+  const hx = gx + (B.cx + tag.x * B.R) * cellW;              // ตำแหน่งรูเจาะบนจอ
+  const hy = gy + (B.cy + tag.y * B.R) * ASP * cellH;
+  const w = 0.8 * unit, h = 0.27 * unit, r = h * 0.18;
+  ctx.save();
+  ctx.translate(hx, hy); ctx.rotate(tag.rot);
+  ctx.globalAlpha = alpha;
+  ctx.beginPath();                                           // การ์ดมุมมน: รูเจาะอยู่ที่ (0, 0)
+  ctx.roundRect ? ctx.roundRect(-h * 0.35, -h / 2, w, h, r) : ctx.rect(-h * 0.35, -h / 2, w, h);
+  ctx.fillStyle = 'rgb(232,218,198)'; ctx.fill();
+  ctx.strokeStyle = 'rgb(150,112,100)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.arc(0, 0, h * 0.09, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = 'rgb(125,30,52)';
+  ctx.font = `600 ${Math.max(9, Math.min(h * 0.5, w / 6.5)).toFixed(1)}px Georgia, "Times New Roman", serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('i love you', -h * 0.35 + w / 2 + h * 0.12, h * 0.04);
+  ctx.restore();
+  ctx.textAlign = 'left';
 }

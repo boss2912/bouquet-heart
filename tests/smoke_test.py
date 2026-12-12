@@ -27,11 +27,12 @@ OUTPUT = ROOT / "tests" / "output"
 
 # จังหวะที่ถ่ายภาพ (วินาที) -> ชื่อช่วง  (ต้องตรงกับไทม์ไลน์ใน src/config.js)
 CHECKPOINTS = {
-    5: "bouquet-growing",
-    18.5: "bouquet-hold",
-    22: "dissolve",
-    30: "heart-typing",
-    48: "heart-ripple",
+    6: "flowers-blooming",
+    17: "wrapping",
+    23: "bouquet-hold",
+    26.5: "dissolve",
+    35: "heart-typing",
+    50: "heart-ripple",
 }
 
 

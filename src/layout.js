@@ -6,8 +6,11 @@
    ===================================================================== */
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
-const off = document.createElement('canvas');          // ผืนภาพเล็ก: 1 พิกเซล = 1 ตัวอักษร
-const octx = off.getContext('2d', { willReadFrequently: true });
+let ssNow = SUPERSAMPLE;                               // ความละเอียดที่ใช้จริง (ลดลงเองถ้าเครื่องช้า ดู main.js)
+const off = document.createElement('canvas');          // ผืนวาดละเอียด ssNow เท่า
+const octx = off.getContext('2d');
+const small = document.createElement('canvas');        // ผืนภาพเล็ก: 1 พิกเซล = 1 ตัวอักษร (ย่อจาก off)
+const sctx = small.getContext('2d', { willReadFrequently: true });
 const codeEl = document.getElementById('code');
 const linesEl = document.getElementById('lines');
 
@@ -46,7 +49,9 @@ function resize() {
   gx = art.x + (art.w - cols * cellW) / 2;
   gy = art.y + (art.h - rows * cellH) / 2;
   ASP = cellW / cellH;                                   // ช่องตัวอักษรสูงกว่ากว้าง -> ต้องบีบแกน y
-  off.width = cols; off.height = rows;
+  off.width = cols * ssNow; off.height = rows * ssNow;
+  small.width = cols; small.height = rows;
+  smoothBuf = null;
 
   const sqH = rows / ASP;                                // ความสูงในหน่วย "ช่องสี่เหลี่ยมจัตุรัส"
   const R = Math.min(cols / 3.9, sqH / 4.05);              // สูงตั้งแต่ปลายกระดาษ -1.7 ถึงปลายก้าน 2.15

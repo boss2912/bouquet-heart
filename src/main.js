@@ -9,6 +9,7 @@ let tStart, last, phase, fpsAvg = 30;
 function reset() {
   tStart = performance.now(); last = tStart; phase = 0;
   seen.fill(-1);
+  smoothBuf = null;
   linesEl.innerHTML = ''; code.lineNo = 0; code.cur = null;
   codeStart(BOUQUET_SRC, HOLD_END - 0.3, 'flower_bouquet.py');
 }
@@ -27,6 +28,10 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (dt > 0) fpsAvg = fpsAvg * 0.95 + (1 / dt) * 0.05;
+  // ปรับคุณภาพอัตโนมัติ: เครื่องที่ช้า (fps < 45) จะวาดละเอียดน้อยลง ภาพยังลื่นแทนที่จะกระตุก
+  if (ssNow > 1 && t > 3 && t < BUILD_END && fpsAvg < 45) {
+    ssNow = 1; off.width = cols; off.height = rows;
+  }
 
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
@@ -34,13 +39,13 @@ function frame(now) {
 
   if (t < BUILD_END) {                                     // ช่วงที่ 1: ช่อดอกไม้ประกอบตัว
     const f = renderBouquet(t);
-    const n = drawAscii(f, 0, true, t);
+    const n = drawAscii(f, 0, t);
     status([`flowers open ${f.open}/${scene.flowers.length}    petals falling ${f.falling}`,
             `letters ${n.toLocaleString()}`], `t ${t.toFixed(2)}`);
   } else if (t < DIS_END) {                                // ช่วงที่ 2-3: ค้าง 3 วิ แล้วสลาย
     const f = renderBouquet(t);                            // ยังวาดสด เพื่อให้ช่อขยับเบาๆ ระหว่างค้าง
     const p = t < HOLD_END ? 0 : (t - HOLD_END) / DISSOLVE * 1.1;
-    const n = drawAscii(f, p, false, t);
+    const n = drawAscii(f, p, t);
     status(t < HOLD_END
       ? [`flowers open ${f.open}/${scene.flowers.length}    hold ${(HOLD_END - t).toFixed(1)}s`, `letters ${n.toLocaleString()}`]
       : [`dissolving ${Math.min(100, p / 1.1 * 100).toFixed(0)}%`, `letters ${n.toLocaleString()}`],

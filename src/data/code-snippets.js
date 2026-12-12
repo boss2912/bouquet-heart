@@ -49,7 +49,7 @@ GROUPS = ["red", "pink", "cream", "peach", "lilac"]   # one color group every 2 
 def bouquet(t):
     buf = np.zeros((H, W, 4))
     theta = 0.3 * sin(t * 0.35) * max(0, 1 - t / 17)
-    wrap_paper(buf, side="back", unfold=ease_out((t - 3.5) / 5))
+    grow_cut_stems(buf, n=11, length=smooth(1.0, 2.6, t))   # stems come first
     for i, p in enumerate(dome(25)):
         g = group_of(i)
         t0 = 2.0 + g * 2.0 + jitter(i)          # same group rises together
@@ -62,18 +62,20 @@ def bouquet(t):
         draw_rose(buf, x, y + (1 - rise) * 0.55, 0.3 * rise,
                   color_of(GROUPS[g]), 0.55 + 0.45 * z, bloom)
     sprinkle_babys_breath(buf, n=90)
-    wrap_paper(buf, side="front", lift=ease_out((t - 9.5) / 3))
-    tie_ribbon(buf, text="i love you")
-    cut_stems(buf, n=11)
+    if t > WRAP_START:                                     # all roses open -> wrap them
+        wrap_paper(buf, side="back", rise=smooth(WRAP_START, WRAP_START + 3, t))
+        wrap_paper(buf, side="front", swing_in=smooth(WRAP_START + 1, WRAP_START + 4, t))
+    tie_ribbon(buf)
+    hang_tag(buf, text="i love you", swing=sin(t * 1.1) * 0.05)
     drop_petals(buf, n=10)
     return to_ascii(buf)
 
 FPS = 30
-for frame in range(int(17 * FPS)):
+for frame in range(int(21.5 * FPS)):
     render(bouquet(frame / FPS))
 
 hold(seconds=3)
-dissolve(bouquet(17), seconds=3.5)
+dissolve(bouquet(21.5), seconds=3.5)
 `;
 
 
