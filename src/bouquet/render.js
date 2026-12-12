@@ -1,0 +1,260 @@
+/* วาดช่อดอกไม้เป็นภาพสีลงผืนภาพเล็ก (1 พิกเซล = 1 ตัวอักษร) ก่อนแปลงเป็น ASCII */
+'use strict';
+
+/* =====================================================================
+   วาดช่อดอกไม้ลงผืนภาพเล็ก (ยังเป็นสี ไม่ใช่ตัวอักษร)
+   เคล็ดลับ: กลีบสว่าง + ขอบกลีบมืด -> พอแปลงเป็นตัวอักษรแล้วยังเห็นเป็นกลีบๆ
+   ===================================================================== */
+const NECK = 1.05;                                       // ตำแหน่งคอช่อ (จุดที่กระดาษรวบ)
+const STEM = [90, 132, 88];                              // สีก้าน: เขียวเสจหม่น เข้ากับใบ
+const BOTTOM_STEMS = [[90, 132, 88], [105, 145, 98], [75, 115, 80]];
+
+function petal(x, y, rx, ry, a, fill, edge) {
+  octx.fillStyle = fill;
+  octx.beginPath(); octx.ellipse(x, y, rx, ry, a, 0, 6.2832); octx.fill();
+  octx.strokeStyle = edge; octx.stroke();
+}
+const easeOut = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);   // เริ่มเร็วแล้วค่อยๆ ชะลอ ไม่มีเด้ง
+
+// กุหลาบ: ตูมก้นหอยตรงกลาง + กลีบ 5 ชั้น (3 / 4 / 5 / 6 / 7 กลีบ จากในออกนอก)
+// open 0 -> 1: ชั้นในสุดคลี่ก่อน แล้วชั้นถัดไปค่อยๆ ออกมาทีละชั้น
+const LAYERS = [
+  { n: 3, d: 0.10, rx: 0.24, ry: 0.19, k: 1.12 },
+  { n: 4, d: 0.21, rx: 0.30, ry: 0.23, k: 1.04 },
+  { n: 5, d: 0.33, rx: 0.36, ry: 0.27, k: 0.97 },
+  { n: 6, d: 0.46, rx: 0.42, ry: 0.31, k: 0.89 },
+  { n: 7, d: 0.59, rx: 0.47, ry: 0.34, k: 0.80 }
+];
+const layerOpen = (open, i) => easeOut((open - i * 0.16) / 0.36);   // ชั้นที่ i เริ่มคลี่ที่ open = 0.16·i
+function drawRose(x, y, r, c, sh, spin, open) {
+  if (r <= 0.005) return;
+  // วงมืดรอบดอก: กลายเป็นช่องว่างใน ASCII -> ดอกแยกจากดอกข้างๆ ชัด ไม่กลืนเป็นก้อนเดียว
+  let extent = 0.2;
+  LAYERS.forEach((L, i) => { extent = Math.max(extent, (L.d + L.rx) * layerOpen(open, i)); });
+  octx.fillStyle = 'rgb(6,6,6)';
+  octx.beginPath(); octx.arc(x, y, r * (extent + 0.08), 0, 6.2832); octx.fill();
+
+  const edge = col(c, 0.2 * sh);
+  for (let i = LAYERS.length - 1; i >= 0; i--) {              // วาดชั้นนอกก่อน ชั้นในทับข้างบน
+    const L = LAYERS[i], ro = layerOpen(open, i);
+    if (ro < 0.05) continue;
+    for (let k = 0; k < L.n; k++) {
+      const a = spin + i * 0.55 + k * 2 * Math.PI / L.n;
+      const d = r * L.d * ro, rx = r * L.rx * (0.45 + 0.55 * ro), ry = r * L.ry * (0.45 + 0.55 * ro);
+      const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
+      octx.lineWidth = r * 0.1;
+      petal(px, py, rx, ry, a, col(c, L.k * sh), edge);
+      // ขอบกลีบที่ม้วนออก สีอ่อนกว่า -> เห็นเป็นกลีบกุหลาบซ้อนกัน
+      octx.fillStyle = col(c, (L.k + 0.3) * sh);
+      octx.beginPath();
+      octx.ellipse(px + Math.cos(a) * rx * 0.45, py + Math.sin(a) * rx * 0.45, rx * 0.42, ry * 0.4, a, 0, 6.2832);
+      octx.fill();
+    }
+  }
+  // ตูมกลางดอก + เส้นก้นหอย (ตอนยังไม่บานจะเห็นแค่ส่วนนี้)
+  octx.fillStyle = col(c, 0.95 * sh);
+  octx.beginPath(); octx.arc(x, y, r * 0.15, 0, 6.2832); octx.fill();
+  octx.strokeStyle = edge; octx.lineWidth = r * 0.07;
+  octx.beginPath();
+  for (let a = 0; a <= 4 * Math.PI; a += 0.3) {
+    const rr = r * 0.15 * (1 - a / (4 * Math.PI));
+    const px = x + Math.cos(a + spin) * rr, py = y + Math.sin(a + spin) * rr;
+    if (a === 0) octx.moveTo(px, py); else octx.lineTo(px, py);
+  }
+  octx.stroke();
+}
+function drawLeaf(x, y, ang, len, c, sh) {
+  if (len <= 0.005) return;
+  octx.fillStyle = col(c, 0.9 * sh);
+  octx.beginPath();
+  octx.ellipse(x + Math.cos(ang) * len * 0.45, y + Math.sin(ang) * len * 0.45, len * 0.5, len * 0.2, ang, 0, 6.2832);
+  octx.fill();
+  octx.strokeStyle = col(c, 0.45 * sh); octx.lineWidth = len * 0.06;
+  octx.beginPath(); octx.moveTo(x, y); octx.lineTo(x + Math.cos(ang) * len * 0.9, y + Math.sin(ang) * len * 0.9); octx.stroke();
+}
+function poly(pts) {
+  octx.beginPath(); octx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) octx.lineTo(pts[i][0], pts[i][1]);
+  octx.closePath(); octx.fill();
+}
+function line(x0, y0, x1, y1) { octx.beginPath(); octx.moveTo(x0, y0); octx.lineTo(x1, y1); octx.stroke(); }
+
+// กระดาษหลัง: แต่ละแผ่นเป็นรูปว่าวปลายแหลม เริ่มที่คอช่อ
+function drawBackPaper(alpha, unfold) {
+  octx.globalAlpha = alpha;
+  for (const s of scene.sheets) {
+    const sa = -Math.PI / 2 + s.off * 0.3 * (0.35 + 0.65 * unfold);   // กางจากแคบไปกว้าง
+    const L = s.L * (0.55 + 0.45 * unfold);                            // ยืดขึ้นจากคอช่อ
+    const at = (ang, len) => [Math.cos(ang) * len, NECK + Math.sin(ang) * len];
+    const tip = at(sa, L), c1 = at(sa - 0.17, L * 0.9), c2 = at(sa + 0.17, L * 0.9);
+    octx.fillStyle = col(s.c, 0.55);                                  // สว่างพอเห็นสี แต่ยังหรี่กว่าดอก
+    poly([[-0.12, NECK], c1, tip, c2, [0.12, NECK]]);
+    octx.strokeStyle = col(s.c, 0.9); octx.lineWidth = 0.03;          // ขอบกระดาษสว่าง
+    line(c1[0], c1[1], tip[0], tip[1]); line(tip[0], tip[1], c2[0], c2[1]);
+    octx.strokeStyle = col(s.c, 0.3); octx.lineWidth = 0.02;           // รอยพับกลางแผ่น
+    line(0, NECK, tip[0] * 0.92, NECK + (tip[1] - NECK) * 0.92);
+  }
+  octx.globalAlpha = 1;
+}
+// กระดาษหน้า: 2 แผ่นห่อทับโคนดอก ซ้ายครีม ขวาชมพู
+function drawFrontPaper(alpha, lift) {
+  octx.globalAlpha = alpha;
+  octx.save(); octx.translate(0, (1 - lift) * 0.35);                  // เลื่อนขึ้นมาห่อจากด้านล่าง
+  const flaps = [
+    { c: [222, 190, 172], pts: [[-1.5, 0.02], [-0.85, 0.38], [0.18, 0.56], [0.13, NECK], [-0.14, NECK]] },
+    { c: [215, 145, 165], pts: [[1.5, 0.0], [0.9, 0.4], [-0.12, 0.64], [-0.13, NECK], [0.14, NECK]] }
+  ];
+  for (const f of flaps) {
+    octx.fillStyle = col(f.c, 0.64);
+    poly(f.pts);
+    octx.strokeStyle = col(f.c, 0.95); octx.lineWidth = 0.035;          // ขอบบนสว่าง = เห็นทรงกระดาษ
+    octx.beginPath(); octx.moveTo(f.pts[0][0], f.pts[0][1]);
+    octx.lineTo(f.pts[1][0], f.pts[1][1]); octx.lineTo(f.pts[2][0], f.pts[2][1]); octx.stroke();
+    octx.strokeStyle = col(f.c, 0.3); octx.lineWidth = 0.02;           // รอยพับ
+    line(f.pts[1][0], f.pts[1][1], f.pts[4][0] * 0.5, NECK - 0.05);
+  }
+  octx.restore();
+  octx.globalAlpha = 1;
+}
+
+// คืนค่า: สีของทุกช่อง + ตัวเลขสำหรับแถบสถานะ
+function renderBouquet(t) {
+  octx.setTransform(1, 0, 0, 1, 0, 0);
+  octx.clearRect(0, 0, cols, rows);
+  octx.setTransform(B.R, 0, 0, B.R * ASP, B.cx, B.cy * ASP);   // ต่อจากนี้วาดในหน่วยรัศมีช่อ
+
+  // ช่อแกว่งช้าๆ แล้วค่อยๆ หยุดนิ่งตรงหน้าตอนจบ
+  // แกว่งกว้างตอนประกอบ แล้วเหลือแกว่งเบาๆ ไม่หยุดนิ่งสนิท (บอสขอให้ช่อขยับนิดหน่อย)
+  const theta = (0.25 * (1 - smooth(12, BUILD_END, t)) + 0.05) * Math.sin(t * 0.35);
+  const cs = Math.cos(theta), sn = Math.sin(theta);
+
+  // กระดาษหลัง: เริ่มกางหลังดอกกลุ่มแรกขึ้นมาแล้ว (กางช้าๆ 5 วิ)
+  const aBack = smooth(3.5, 5.0, t);
+  if (aBack > 0) drawBackPaper(aBack, easeOut((t - 3.5) / 5));
+
+  // ดอก/ใบ/ยิปโซ: หมุนตามแกนตั้ง แล้วเรียงจากหลังไปหน้า
+  const items = [];
+  let open = 0;
+  for (const o of scene.flowers) {
+    if (t < o.t0 - 1.0) continue;                              // เข้ามาก่อน 1 วิ ให้ก้านงอกขึ้นไปรอ
+    const reveal = smooth(0, DRAW_TIME, t - o.t0);             // วาดออกจากกลางดอกช้าๆ
+    const op = smooth(o.b0, o.b0 + o.bloom, t);                // บานช้าๆ ของใครของมัน
+    if (op >= 1) open++;
+    items.push({ type: 0, o, reveal, op });
+  }
+  for (const o of scene.leaves) if (t >= o.t0) items.push({ type: 1, o, g: easeOut((t - o.t0) / 1.6) });
+  for (const o of scene.breath) if (t >= o.t0) items.push({ type: 2, o, g: smooth(0, 1.2, t - o.t0) });
+  for (const it of items) {
+    const [x, y, z] = it.o.p;
+    it.x = x * cs + z * sn; it.y = y; it.z = -x * sn + z * cs;
+    if (it.type === 0) {                                         // ดอกแต่ละดอกโยกเบาๆ คนละจังหวะ
+      it.x += Math.sin(t * 0.8 + it.o.spin) * 0.012;
+      it.y += Math.cos(t * 0.65 + it.o.spin * 1.3) * 0.012;
+    }
+  }
+  items.sort((a, b) => a.z - b.z);
+
+  // ก้านดอก: งอกจากคอช่อขึ้นไปหาดอกแต่ละดอก แล้วดอกค่อยถูกวาดที่ปลายก้าน
+  octx.lineCap = 'round';
+  octx.lineWidth = 0.035;
+  for (const it of items) {
+    if (it.type !== 0 || it.z < -0.35) continue;
+    const g = smooth(it.o.t0 - 1.0, it.o.t0 + 0.4, t);        // ความยาวก้าน 0 -> 1
+    if (g <= 0) continue;
+    const bx = it.x * 0.08, by = NECK;                         // โคนก้านรวมกันที่คอช่อ
+    const qx = it.x * 0.55, qy = (it.y + NECK) / 2 + 0.15;     // จุดดัดให้ก้านโค้งนิดๆ
+    octx.strokeStyle = col(STEM, 0.7 + 0.3 * clamp((it.z + 0.35) / 1.35, 0, 1));
+    octx.beginPath(); octx.moveTo(bx, by);
+    for (let k = 1; k <= 14; k++) {
+      const u = g * k / 14, v = 1 - u;
+      octx.lineTo(v * v * bx + 2 * v * u * qx + u * u * it.x, v * v * by + 2 * v * u * qy + u * u * it.y);
+    }
+    octx.stroke();
+  }
+  for (const it of items) {
+    if (it.z < -0.35) continue;                                  // อยู่หลังช่อ มองไม่เห็น
+    const sh = 0.55 + 0.45 * clamp((it.z + 0.35) / 1.35, 0, 1);  // ยิ่งอยู่หลังยิ่งมืด
+    const sc = 1 + 0.12 * it.z;                                  // ยิ่งอยู่หน้ายิ่งใหญ่
+    const o = it.o;
+    if (it.type === 0) {
+      // วาดในวงกลมที่ค่อยๆ ขยายจากกลางดอก -> เหมือนปากกาเขียนออกมา ขนาดดอกจริงไม่เปลี่ยน
+      const r = o.r * sc;
+      octx.save();
+      octx.beginPath(); octx.arc(it.x, it.y, r * 1.25 * it.reveal + 0.001, 0, 6.2832); octx.clip();
+      drawRose(it.x, it.y, r, o.c, sh, o.spin + theta, it.op);
+      octx.restore();
+    } else if (it.type === 1) {
+      drawLeaf(it.x, it.y, Math.atan2(it.y + 0.3, it.x / 1.3) + Math.sin(t * 0.9 + o.len * 40) * 0.05, o.len * it.g, o.c, sh);
+    } else {
+      octx.globalAlpha = it.g; octx.fillStyle = col([235, 230, 220], 0.85 * sh);
+      octx.beginPath(); octx.arc(it.x, it.y, o.r, 0, 6.2832); octx.fill(); octx.globalAlpha = 1;
+    }
+  }
+
+  // กระดาษหน้า: เลื่อนขึ้นมาห่อโคนช่อ
+  const aFront = smooth(9.5, 11.0, t);
+  if (aFront > 0) drawFrontPaper(aFront, easeOut((t - 9.5) / 3));
+
+  // ด้ามช่อพันริบบิ้นแดง: ค่อยๆ ยืดลงมาจากคอช่อ (มาหลังกระดาษหน้า ไม่โผล่มาโดดๆ ก่อนดอก)
+  const hGrow = easeOut((t - 10.5) / 2.5);
+  if (hGrow > 0) {
+    // ก้านที่โผล่ใต้ริบบิ้น 11 ก้าน บานออกนิดๆ ปลายตัดสีอ่อน (วาดก่อน ให้ริบบิ้นทับโคน)
+    const len = smooth(10.8, 13.8, t);
+    octx.lineWidth = 0.04;
+    for (let k = 0; k < 11; k++) {
+      const off = (k - 5) / 5;
+      const x0 = off * 0.11, y0 = NECK + 0.45;
+      const x1 = off * 0.3 + Math.sin(k * 1.7) * 0.02, y1 = y0 + (0.62 + Math.cos(k * 2.3) * 0.06) * len;
+      octx.strokeStyle = col(BOTTOM_STEMS[k % 3], 1);
+      octx.beginPath(); octx.moveTo(x0, y0); octx.lineTo(x1, y1); octx.stroke();
+      if (len > 0.95) {
+        octx.fillStyle = col([160, 185, 140], 1);
+        octx.beginPath(); octx.arc(x1, y1, 0.025, 0, 6.2832); octx.fill();
+      }
+    }
+    const bottom = NECK + 0.62 * hGrow;                         // ด้ามริบบิ้นสั้นลง ให้เห็นก้านข้างล่าง
+    octx.fillStyle = 'rgb(120,20,38)';
+    poly([[-0.17, NECK], [0.17, NECK], [0.17 - 0.03 * hGrow, bottom], [-0.17 + 0.03 * hGrow, bottom]]);
+    octx.fillStyle = 'rgb(75,10,22)';                              // ลายพันเฉียง
+    for (let k = 0; k < 5; k++) {
+      const y0 = NECK + 0.08 + k * 0.16;
+      if (y0 + 0.1 > bottom) break;
+      poly([[-0.16, y0], [0.16, y0 + 0.07], [0.16, y0 + 0.1], [-0.16, y0 + 0.03]]);
+    }
+  }
+
+  // โบว์: ผูกเป็นอย่างสุดท้าย ขยายนุ่มๆ ไม่เด้ง
+  const gR = smooth(12.8, 15.0, t);
+  if (gR > 0) {
+    octx.save(); octx.translate(0, NECK); octx.scale(1.3, 1.3);
+    octx.beginPath(); octx.rect(-0.45 * gR, -0.3, 0.9 * gR, 0.3 + 0.75 * gR); octx.clip();   // เผยจากกลางออกข้าง+ลงล่าง
+    const red = [190, 55, 75];
+    octx.fillStyle = col(red, 0.8);
+    poly([[-0.03, 0], [-0.3, 0.55], [-0.2, 0.5], [-0.15, 0.6], [0, 0.05]]);
+    poly([[0.03, 0], [0.3, 0.55], [0.2, 0.5], [0.15, 0.6], [0, 0.05]]);
+    for (const s of [-1, 1]) {
+      octx.fillStyle = col(red, 1);
+      octx.beginPath(); octx.ellipse(s * 0.22, -0.05, 0.23, 0.12, -s * 0.35, 0, 6.2832); octx.fill();
+      octx.fillStyle = col(red, 0.45);
+      octx.beginPath(); octx.ellipse(s * 0.21, -0.05, 0.12, 0.05, -s * 0.35, 0, 6.2832); octx.fill();
+    }
+    octx.fillStyle = col([215, 120, 125], 1);
+    octx.beginPath(); octx.arc(0, 0, 0.07, 0, 6.2832); octx.fill();
+    octx.restore();
+  }
+
+  // กลีบร่วง
+  let falling = 0;
+  for (const p of scene.petals) {
+    const age = t - p.t0;
+    if (age < 0) continue;
+    const py = p.y + age * p.speed, px = p.x + Math.sin(age * 1.4 + p.sway) * 0.1;   // ร่วงช้าๆ โยกซ้ายขวา
+    if (py > 2.3) continue;
+    falling++;                                                    // นับเฉพาะกลีบที่ยังลอยอยู่
+    octx.fillStyle = col(p.c, 0.9);
+    octx.beginPath(); octx.ellipse(px, py, 0.05, 0.035, age * 2, 0, 6.2832); octx.fill();
+  }
+
+  const data = octx.getImageData(0, 0, cols, rows).data;
+  return { data, open, falling };
+}

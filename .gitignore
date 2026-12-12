@@ -1,0 +1,10 @@
+# ไฟล์ที่สร้างอัตโนมัติ ไม่ต้องเก็บขึ้น git
+dist/
+tests/output/
+__pycache__/
+
+# ไฟล์ของระบบ/เครื่องมือ
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
