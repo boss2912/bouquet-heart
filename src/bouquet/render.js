@@ -228,7 +228,9 @@ function renderBouquet(t) {
         octx.restore();
       }
     } else if (it.type === 1) {
-      drawLeaf(it.x, it.y, Math.atan2(it.y + 0.3, it.x / 1.3) + Math.sin(t * 0.9 + o.len * 40) * 0.05, o.len * it.g, o.c, sh);
+      drawLeaf(it.x, it.y, Math.atan2(it.y + 0.3, it.x / 1.3)
+               + Math.sin(t * 1.3 + o.len * 40) * 0.05 + Math.sin(t * 3.1 + o.len * 70) * 0.015,   // ใบไหวตามลมเบาๆ
+               o.len * it.g, o.c, sh);
     } else {
       octx.globalAlpha = it.g; octx.fillStyle = col([235, 230, 220], 0.85 * sh);
       octx.beginPath(); octx.arc(it.x, it.y, o.r, 0, 6.2832); octx.fill(); octx.globalAlpha = 1;
@@ -273,8 +275,10 @@ function renderBouquet(t) {
     octx.beginPath(); octx.rect(-0.45 * gR, -0.3, 0.9 * gR, 0.3 + 0.75 * gR); octx.clip();   // เผยจากกลางออกข้าง+ลงล่าง
     const red = [190, 55, 75];
     octx.fillStyle = col(red, 0.8);
-    poly([[-0.03, 0], [-0.3, 0.55], [-0.2, 0.5], [-0.15, 0.6], [0, 0.05]]);
-    poly([[0.03, 0], [0.3, 0.55], [0.2, 0.5], [0.15, 0.6], [0, 0.05]]);
+    // หางโบว์พริ้วตามลม: ยิ่งไกลจากปมยิ่งไหวมาก
+    const fl = (y, k) => (Math.sin(t * 2.3 + y * 3 + k) * 0.035 + Math.sin(t * 4.1 + k) * 0.01) * (y / 0.6);
+    poly([[-0.03, 0], [-0.3 + fl(0.55, 0), 0.55], [-0.2 + fl(0.5, 0), 0.5], [-0.15 + fl(0.6, 0), 0.6], [0, 0.05]]);
+    poly([[0.03, 0], [0.3 + fl(0.55, 2), 0.55], [0.2 + fl(0.5, 2), 0.5], [0.15 + fl(0.6, 2), 0.6], [0, 0.05]]);
     for (const s of [-1, 1]) {
       octx.fillStyle = col(red, 1);
       octx.beginPath(); octx.ellipse(s * 0.22, -0.05, 0.23, 0.12, -s * 0.35, 0, 6.2832); octx.fill();
@@ -288,8 +292,9 @@ function renderBouquet(t) {
 
   // ป้ายห้อย: ทั้งชิ้น (เชือก กรอบ ตัวหนังสือ พู่) วาดเป็นตัวอักษรใน ascii.js — ที่นี่บอกแค่ว่าถึงขั้นไหนแล้ว
   let tag = null;
-  const gT = smooth(WRAP_START + 5, WRAP_START + 6, t);
-  if (gT > 0) tag = { string: gT, a: smooth(WRAP_START + 6, WRAP_START + 6.8, t) };
+  // ลำดับ: โบว์ผูกเสร็จ (WRAP_START + 5.5) -> เชือกค่อยๆ ยื่นออกมา -> เชือกครบแล้วการ์ดค่อยโผล่
+  const gT = smooth(WRAP_START + 5.6, WRAP_START + 6.5, t);
+  if (gT > 0) tag = { string: gT, a: clamp((t - (WRAP_START + 6.5)) / 1.0, 0, 1) };
 
   // กลีบร่วง
   let falling = 0;

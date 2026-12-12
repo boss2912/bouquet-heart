@@ -95,7 +95,7 @@ function drawAscii(frame, dissolve, now) {
     if (jobSt[n] !== last) { ctx.fillStyle = jobSt[n]; last = jobSt[n]; }
     ctx.fillText(jobCh[n], jobX[n], jobY[n]);
   }
-  if (frame.tag) drawTag(frame.tag, dissolve);
+  if (frame.tag) drawTag(frame.tag, dissolve, now);
   return count;
 }
 
@@ -109,42 +109,66 @@ function drawAscii(frame, dissolve, now) {
 //         '-'
 //          |
 //          :
-function drawTag(tag, dissolve) {
-  const kc = Math.floor(B.cx), kr = Math.floor((B.cy + (NECK + 0.05) * B.R) * ASP);   // ปมโบว์
-  const n = 6;                                               // ความยาวเชือก (ช่อง) ลากเฉียงลงขวา 45 องศา
-  const tc = kc + 3 + n;                                      // คอลัมน์กลางป้าย
-  const tr = kr + n + 1;                                      // แถวบนของกรอบ
-  const cells = [];
-  const put = (c, r, ch, st, bg) => cells.push([c, r, ch, st, bg]);
+// ลมพัด: รวมคลื่นช้า + เร็ว + สั่นเล็กๆ ให้ดูเป็นลมจริง ไม่ใช่ลูกตุ้มเครื่องจักร (คืนค่าเป็นมุม เรเดียน)
+function wind(t) {
+  return 0.05 * Math.sin(t * 1.1) + 0.025 * Math.sin(t * 2.7 + 1.3) + 0.01 * Math.sin(t * 5.3);   // เบาๆ ไม่แย่งความเด่นจากช่อ
+}
 
-  // เชือก: เส้นเฉียง \\ ล้วน เริ่มจากขอบขวาของปมโบว์ (เส้นเฉียง 45 องศาดูเรียบที่สุดในงาน ASCII)
-  const path = [];
-  for (let s = 1; s <= n; s++) path.push([kc + 2 + s, kr + s, '\\']);
+function drawTag(tag, dissolve, now) {
+  const kc = Math.floor(B.cx), kr = Math.floor((B.cy + (NECK + 0.05) * B.R) * ASP);   // ปมโบว์
+  const n = 6;                                               // ความยาวเชือก (ช่อง)
+  // จุดแขวน = ขอบขวาของปมโบว์ เป็นพิกเซลจริง ไม่ต้องตรงช่องตาราง -> ป้ายแกว่งได้นุ่ม ไม่กระโดดทีละช่อง
+  const px = gx + (kc + 2.5) * cellW, py = gy + (kr + 0.5) * cellH;
+  const a1 = wind(now);                                      // มุมเชือก
+  const a2 = wind(now - 0.3) * 1.3;                          // ป้ายแกว่งตามหลังเชือก และกว้างกว่านิดหน่อย
+  const rot = (ox, oy, a) => [ox * Math.cos(a) - oy * Math.sin(a), ox * Math.sin(a) + oy * Math.cos(a)];
+
+  ctx.font = asciiFont; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+  const bgTint = 'rgba(150,90,105,0.3)';
+  // วาด 1 ตัวอักษรที่จุด (wx, wy) เอียงตามมุม a — ถ้าช่องตารางตรงนั้นสลายไปแล้วก็ไม่วาด
+  const glyph = (wx, wy, a, ch, st, bg) => {
+    const c = Math.floor((wx - gx) / cellW), r = Math.floor((wy - gy) / cellH);
+    if (c < 0 || c >= cols || r < 0 || r >= rows) return;
+    if (dissolve > 0 && thr[r * cols + c] < dissolve) return;
+    ctx.save(); ctx.translate(wx, wy); ctx.rotate(a);
+    if (bg) {
+      ctx.fillStyle = '#000'; ctx.fillRect(-cellW / 2, -cellH / 2, cellW + 0.5, cellH + 0.5);   // ลบของข้างใต้
+      ctx.fillStyle = bgTint; ctx.fillRect(-cellW / 2, -cellH / 2, cellW + 0.5, cellH + 0.5);
+    }
+    if (ch !== ' ') { ctx.fillStyle = st; ctx.fillText(ch, 0, 0); }
+    ctx.restore();
+  };
+
+  // เชือก: \ เฉียงลงขวา ทั้งเส้นเอียงตามลม
   const strSt = `rgba(215,200,185,${(0.9 * Math.max(tag.a, 0.6)).toFixed(2)})`;
-  path.slice(0, Math.ceil(path.length * tag.string)).forEach(([c, r, ch]) => put(c, r, ch, strSt, false));
+  const shown = Math.ceil(n * tag.string);
+  let ex = px, ey = py;
+  for (let s = 1; s <= n; s++) {
+    const [ox, oy] = rot(s * cellW, s * cellH, a1);
+    if (s <= shown) glyph(px + ox, py + oy, a1, '\\', strSt, false);
+    if (s === n) { ex = px + ox; ey = py + oy; }               // ปลายเชือก = จุดแขวนป้าย
+  }
 
   if (tag.a > 0) {
-    const frame = `rgba(205,140,152,${tag.a.toFixed(2)})`, ink = `rgba(245,235,225,${tag.a.toFixed(2)})`;
-    put(tc - 1, tr, '.', frame, true); put(tc, tr, '-', frame, true); put(tc + 1, tr, '.', frame, true);
+    //  .-.        <- แถว 0
+    //  |i|        <- แถว 1.. ตัวหนังสือแนวตั้ง
+    //  '-'
+    //   |  :      <- พู่
+    const frame = 'rgba(205,140,152,1)', ink = 'rgba(245,235,225,1)', tassel = 'rgba(170,60,80,1)';
+    const totalRows = TAG_TEXT.length + 4;                       // กรอบบน + ข้อความ + กรอบล่าง + พู่ 2 แถว
+    const showRows = Math.ceil(totalRows * tag.a);               // การ์ดค่อยๆ ปรากฏจากบนลงล่าง เหมือนถูกเขียน
+    const cell = (col, row, ch, st, bg) => {
+      if (row >= showRows) return;
+      const [ox, oy] = rot(cellW + col * cellW, (row + 1) * cellH, a2);
+      glyph(ex + ox, ey + oy, a2, ch, st, bg);
+    };
+    cell(-1, 0, '.', frame, true); cell(0, 0, '-', frame, true); cell(1, 0, '.', frame, true);
     for (let k = 0; k < TAG_TEXT.length; k++) {
-      put(tc - 1, tr + 1 + k, '|', frame, true);
-      put(tc, tr + 1 + k, TAG_TEXT[k], ink, true);
-      put(tc + 1, tr + 1 + k, '|', frame, true);
+      cell(-1, 1 + k, '|', frame, true); cell(0, 1 + k, TAG_TEXT[k], ink, true); cell(1, 1 + k, '|', frame, true);
     }
-    const rb = tr + 1 + TAG_TEXT.length;
-    put(tc - 1, rb, "'", frame, true); put(tc, rb, '-', frame, true); put(tc + 1, rb, "'", frame, true);
-    const tassel = `rgba(170,60,80,${tag.a.toFixed(2)})`;
-    put(tc, rb + 1, '|', tassel, false); put(tc, rb + 2, ':', tassel, false);
+    const rb = 1 + TAG_TEXT.length;
+    cell(-1, rb, "'", frame, true); cell(0, rb, '-', frame, true); cell(1, rb, "'", frame, true);
+    cell(0, rb + 1, '|', tassel, false); cell(0, rb + 2, ':', tassel, false);
   }
-
-  ctx.font = asciiFont; ctx.textBaseline = 'top';
-  for (const [c, r, ch, st, bg] of cells) {
-    if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
-    if (dissolve > 0 && thr[r * cols + c] < dissolve) continue;    // สลายไปพร้อมช่อ
-    const px = gx + c * cellW, py = gy + r * cellH;
-    ctx.fillStyle = '#000'; ctx.fillRect(px, py, cellW + 0.5, cellH + 0.5);   // ลบตัวอักษรที่อยู่ข้างใต้
-    if (bg) { ctx.fillStyle = `rgba(150,90,105,${(0.3 * tag.a).toFixed(3)})`; ctx.fillRect(px, py, cellW + 0.5, cellH + 0.5); }
-    if (ch === ' ') continue;
-    ctx.fillStyle = st; ctx.fillText(ch, px, py);
-  }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
 }
