@@ -61,13 +61,11 @@ function drawAscii(frame, dissolve, now) {
       }
 
       const r = d[o] | 0, g = d[o + 1] | 0, b = d[o + 2] | 0;
-      const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-      if (mx < 60) continue;                               // ขอบกลีบมืด -> เว้นว่าง ให้เห็นเป็นกลีบๆ
-      // ความหนาตัวอักษร = มากกว่าระหว่าง "ความสว่าง" กับ "ความสดของสี"
-      // (ไม่งั้นสีแดง/ม่วงที่สดแต่มืด จะได้ตัวอักษรบางๆ จนสีไม่ออก)
-      const lum = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
-      const vivid = mx ? (mx - mn) / mx * (mx / 255) : 0;
-      const dens = Math.max(lum * 1.7, vivid * 1.5);
+      const mx = Math.max(r, g, b);
+      if (mx < 25) continue;                               // ดำสนิท (ขอบกลีบ/วงแยกดอก) -> เว้นว่าง ให้เห็นเป็นกลีบๆ
+      // ความหนาตัวอักษร = ความแรงของสี (ช่องสีที่สว่างที่สุด) ไม่ใช่ความสว่างรวม
+      // ไม่งั้นกุหลาบสีไวน์/เบอร์กันดีที่มืดแต่สีแน่น จะได้ตัวบางๆ - = จนดูไม่ออกว่าเป็นดอก
+      const dens = Math.min(1, (mx - 25) / 150);
       let ch = RAMP[Math.min(RAMP.length - 1, (dens * (RAMP.length - 1)) | 0)];
 
       // "กำลังเขียน": ช่องที่เพิ่งมีตัวอักษรครั้งแรก เริ่มจากจุดหมึกจางๆ แล้วค่อยๆ ชัดเป็นตัวจริง
@@ -77,7 +75,7 @@ function drawAscii(frame, dissolve, now) {
       const fade = 0.15 + 0.85 * ink;
 
       // สีจริงของจุดนั้น เร่งให้สดขึ้น
-      const boost = 1.1;
+      const boost = 1.3;
       const R8 = Math.min(255, r * boost) | 0, G8 = Math.min(255, g * boost) | 0, B8 = Math.min(255, b * boost) | 0;
       // พื้นจางๆ สีเดียวกันหลังตัวอักษร -> ดอกมีเนื้อสี มองออกเป็นรูปดอก (ขอบกลีบยังดำอยู่)
       tint[o] = R8; tint[o + 1] = G8; tint[o + 2] = B8; tint[o + 3] = 0.26 * fade * a;
@@ -97,24 +95,56 @@ function drawAscii(frame, dissolve, now) {
     if (jobSt[n] !== last) { ctx.fillStyle = jobSt[n]; last = jobSt[n]; }
     ctx.fillText(jobCh[n], jobX[n], jobY[n]);
   }
-  if (frame.tag) drawTagLetters(frame.tag, dissolve);
+  if (frame.tag) drawTag(frame.tag, dissolve);
   return count;
 }
 
-// ตัวหนังสือบนป้ายห้อย: เขียนแนวตั้ง 1 ตัวต่อแถว ตรงคอลัมน์กลางของป้าย
-function drawTagLetters(tag, dissolve) {
-  const c = Math.floor(B.cx + tag.x * B.R);                  // ช่องที่มีจุดกึ่งกลางป้ายอยู่ = คอลัมน์กลาง
-  const r0 = Math.floor((B.cy + tag.y * B.R) * ASP) + 1;     // แถวแรกของตัวหนังสือ (เว้นขอบบน 1 แถว)
+// ป้ายห้อยแบบ ASCII art: เชือกจากปมโบว์ -> กรอบ .-. | | '-' มีตัวหนังสือแนวตั้งข้างใน -> พู่
+//        \
+//         \
+//         .-.
+//         |i|
+//         | |
+//         |l|  ...
+//         '-'
+//          |
+//          :
+function drawTag(tag, dissolve) {
+  const kc = Math.floor(B.cx), kr = Math.floor((B.cy + (NECK + 0.05) * B.R) * ASP);   // ปมโบว์
+  const n = 6;                                               // ความยาวเชือก (ช่อง) ลากเฉียงลงขวา 45 องศา
+  const tc = kc + 3 + n;                                      // คอลัมน์กลางป้าย
+  const tr = kr + n + 1;                                      // แถวบนของกรอบ
+  const cells = [];
+  const put = (c, r, ch, st, bg) => cells.push([c, r, ch, st, bg]);
+
+  // เชือก: เส้นเฉียง \\ ล้วน เริ่มจากขอบขวาของปมโบว์ (เส้นเฉียง 45 องศาดูเรียบที่สุดในงาน ASCII)
+  const path = [];
+  for (let s = 1; s <= n; s++) path.push([kc + 2 + s, kr + s, '\\']);
+  const strSt = `rgba(215,200,185,${(0.9 * Math.max(tag.a, 0.6)).toFixed(2)})`;
+  path.slice(0, Math.ceil(path.length * tag.string)).forEach(([c, r, ch]) => put(c, r, ch, strSt, false));
+
+  if (tag.a > 0) {
+    const frame = `rgba(205,140,152,${tag.a.toFixed(2)})`, ink = `rgba(245,235,225,${tag.a.toFixed(2)})`;
+    put(tc - 1, tr, '.', frame, true); put(tc, tr, '-', frame, true); put(tc + 1, tr, '.', frame, true);
+    for (let k = 0; k < TAG_TEXT.length; k++) {
+      put(tc - 1, tr + 1 + k, '|', frame, true);
+      put(tc, tr + 1 + k, TAG_TEXT[k], ink, true);
+      put(tc + 1, tr + 1 + k, '|', frame, true);
+    }
+    const rb = tr + 1 + TAG_TEXT.length;
+    put(tc - 1, rb, "'", frame, true); put(tc, rb, '-', frame, true); put(tc + 1, rb, "'", frame, true);
+    const tassel = `rgba(170,60,80,${tag.a.toFixed(2)})`;
+    put(tc, rb + 1, '|', tassel, false); put(tc, rb + 2, ':', tassel, false);
+  }
+
   ctx.font = asciiFont; ctx.textBaseline = 'top';
-  for (let k = 0; k < TAG_TEXT.length; k++) {
-    const j = r0 + k;
-    if (c < 0 || c >= cols || j < 0 || j >= rows) continue;
-    if (dissolve > 0 && thr[j * cols + c] < dissolve) continue;   // สลายไปพร้อมช่อ
-    const x = gx + c * cellW, y = gy + j * cellH;
-    ctx.fillStyle = '#000'; ctx.fillRect(x, y, cellW + 0.5, cellH + 0.5);
-    ctx.fillStyle = `rgba(196,138,148,${(0.35 * tag.a).toFixed(3)})`; ctx.fillRect(x, y, cellW + 0.5, cellH + 0.5);
-    if (TAG_TEXT[k] === ' ') continue;
-    ctx.fillStyle = `rgba(245,235,225,${tag.a.toFixed(2)})`;
-    ctx.fillText(TAG_TEXT[k], x, y);
+  for (const [c, r, ch, st, bg] of cells) {
+    if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
+    if (dissolve > 0 && thr[r * cols + c] < dissolve) continue;    // สลายไปพร้อมช่อ
+    const px = gx + c * cellW, py = gy + r * cellH;
+    ctx.fillStyle = '#000'; ctx.fillRect(px, py, cellW + 0.5, cellH + 0.5);   // ลบตัวอักษรที่อยู่ข้างใต้
+    if (bg) { ctx.fillStyle = `rgba(150,90,105,${(0.3 * tag.a).toFixed(3)})`; ctx.fillRect(px, py, cellW + 0.5, cellH + 0.5); }
+    if (ch === ' ') continue;
+    ctx.fillStyle = st; ctx.fillText(ch, px, py);
   }
 }

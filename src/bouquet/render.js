@@ -19,13 +19,13 @@ const easeOut = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);   // เริ่ม�
 // กุหลาบ: ตูมก้นหอยตรงกลาง + กลีบ 5 ชั้น (3 / 4 / 5 / 6 / 7 กลีบ จากในออกนอก)
 // open 0 -> 1: ชั้นในสุดคลี่ก่อน แล้วชั้นถัดไปค่อยๆ ออกมาทีละชั้น
 const LAYERS = [
-  { n: 3, d: 0.10, rx: 0.24, ry: 0.19, k: 1.12 },
-  { n: 4, d: 0.21, rx: 0.30, ry: 0.23, k: 1.04 },
-  { n: 5, d: 0.33, rx: 0.36, ry: 0.27, k: 0.97 },
-  { n: 6, d: 0.46, rx: 0.42, ry: 0.31, k: 0.89 },
-  { n: 7, d: 0.59, rx: 0.47, ry: 0.34, k: 0.80 }
+  // 4 ชั้น กลีบใหญ่ (ความละเอียดของ ASCII ไม่พอให้เห็นกลีบเล็กๆ 5 ชั้น — ลองแล้วเป็นจุดกระจาย)
+  { n: 4, d: 0.13, rx: 0.30, ry: 0.24, k: 1.12 },
+  { n: 5, d: 0.28, rx: 0.38, ry: 0.29, k: 1.02 },
+  { n: 6, d: 0.44, rx: 0.45, ry: 0.34, k: 0.92 },
+  { n: 7, d: 0.60, rx: 0.50, ry: 0.37, k: 0.82 }
 ];
-const layerOpen = (open, i) => easeOut((open - i * 0.16) / 0.36);   // ชั้นที่ i เริ่มคลี่ที่ open = 0.16·i
+const layerOpen = (open, i) => easeOut((open - i * 0.2) / 0.4);     // ชั้นที่ i เริ่มคลี่ที่ open = 0.2·i
 function drawRose(x, y, r, c, sh, spin, open, g = octx) {   // g = ผืนที่จะวาดลง
   if (r <= 0.005) return;
   // วงมืดรอบดอก: กลายเป็นช่องว่างใน ASCII -> ดอกแยกจากดอกข้างๆ ชัด ไม่กลืนเป็นก้อนเดียว
@@ -34,7 +34,7 @@ function drawRose(x, y, r, c, sh, spin, open, g = octx) {   // g = ผืนท�
   g.fillStyle = 'rgb(6,6,6)';
   g.beginPath(); g.arc(x, y, r * (extent + 0.13), 0, 6.2832); g.fill();
 
-  const edge = col(c, 0.2 * sh);
+  const edge = 'rgb(4,4,4)';                                  // ขอบกลีบดำสนิท -> เป็นช่องว่างใน ASCII ชัดๆ
   for (let i = LAYERS.length - 1; i >= 0; i--) {              // วาดชั้นนอกก่อน ชั้นในทับข้างบน
     const L = LAYERS[i], ro = layerOpen(open, i);
     if (ro < 0.05) continue;
@@ -42,7 +42,7 @@ function drawRose(x, y, r, c, sh, spin, open, g = octx) {   // g = ผืนท�
       const a = spin + i * 0.55 + k * 2 * Math.PI / L.n;
       const d = r * L.d * ro, rx = r * L.rx * (0.45 + 0.55 * ro), ry = r * L.ry * (0.45 + 0.55 * ro);
       const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
-      g.lineWidth = r * 0.13;
+      g.lineWidth = r * 0.07;                                  // ขอบบาง: พอแบ่งกลีบ แต่ไม่กินพื้นที่สีจนเป็นจุดๆ
       petal(px, py, rx, ry, a, col(c, L.k * sh), edge, g);
       // ขอบกลีบที่ม้วนออก สีอ่อนกว่า -> เห็นเป็นกลีบกุหลาบซ้อนกัน
       g.fillStyle = col(c, (L.k + 0.3) * sh);
@@ -112,16 +112,12 @@ function drawBackPaper(alpha, unfold) {
   octx.globalAlpha = 1;
 }
 // กระดาษหน้า: 2 แผ่นห่อทับโคนดอก ซ้ายครีม ขวาชมพู
-function drawFrontPaper(alpha, lift) {   // lift = ความคืบหน้าการห่อ 0 -> 1
-  octx.globalAlpha = alpha;
-  const flaps = [
-    { side: -1, c: [222, 190, 172], pts: [[-1.5, 0.02], [-0.85, 0.38], [0.18, 0.56], [0.13, NECK], [-0.14, NECK]] },
-    { side: 1, c: [215, 145, 165], pts: [[1.5, 0.0], [0.9, 0.4], [-0.12, 0.64], [-0.13, NECK], [0.14, NECK]] }
-  ];
-  for (const f of flaps) {
-    // แผ่นเริ่มกางออกด้านข้าง แล้วหมุนรอบคอช่อเข้ามาห่อ (lift 0 -> 1)
-    octx.save();
-    octx.translate(0, NECK); octx.rotate(f.side * 1.2 * (1 - lift)); octx.translate(0, -NECK + (1 - lift) * 0.1);
+const FLAPS = [
+  { c: [222, 190, 172], pts: [[-1.5, 0.02], [-0.85, 0.38], [0.18, 0.56], [0.13, NECK], [-0.14, NECK]] },
+  { c: [215, 145, 165], pts: [[1.5, 0.0], [0.9, 0.4], [-0.12, 0.64], [-0.13, NECK], [0.14, NECK]] }
+];
+function drawFrontPaper() {
+  for (const f of FLAPS) {
     octx.fillStyle = col(f.c, 0.64);
     poly(f.pts);
     octx.strokeStyle = col(f.c, 0.95); octx.lineWidth = 0.035;          // ขอบบนสว่าง = เห็นทรงกระดาษ
@@ -129,9 +125,14 @@ function drawFrontPaper(alpha, lift) {   // lift = ความคืบหน�
     octx.lineTo(f.pts[1][0], f.pts[1][1]); octx.lineTo(f.pts[2][0], f.pts[2][1]); octx.stroke();
     octx.strokeStyle = col(f.c, 0.3); octx.lineWidth = 0.02;           // รอยพับ
     line(f.pts[1][0], f.pts[1][1], f.pts[4][0] * 0.5, NECK - 0.05);
-    octx.restore();
   }
-  octx.globalAlpha = 1;
+}
+// วาดของใน draw() เฉพาะส่วนที่อยู่ซ้ายของเส้น x = edge (ใช้ทำกระดาษที่กำลังห่อจากซ้ายไปขวา)
+function leftOf(edge, draw) {
+  octx.save();
+  octx.beginPath(); octx.rect(-2.5, -3, edge + 2.5, 6); octx.clip();
+  draw();
+  octx.restore();
 }
 
 // คืนค่า: สีของทุกช่อง + ตัวเลขสำหรับแถบสถานะ
@@ -165,9 +166,9 @@ function renderBouquet(t) {
     }
   }
 
-  // ห่อกระดาษ (หลังดอกบานครบแล้ว): กระดาษหลังค่อยๆ ยกขึ้นจากคอช่อ
-  const wrapBack = smooth(WRAP_START, WRAP_START + 3, t);
-  if (wrapBack > 0) drawBackPaper(smooth(WRAP_START, WRAP_START + 0.6, t), wrapBack);
+  // ห่อกระดาษ (หลังดอกบานครบแล้ว): แผ่นหลังโผล่ออกมาทางซ้าย แล้วค่อยๆ ห่อไปทางขวา
+  const wrapBack = smooth(WRAP_START, WRAP_START + 2.5, t);
+  if (wrapBack > 0) leftOf(-2 + 4 * wrapBack, () => drawBackPaper(1, 1));
 
   // ดอก/ใบ/ยิปโซ: หมุนตามแกนตั้ง แล้วเรียงจากหลังไปหน้า
   const items = [];
@@ -211,7 +212,7 @@ function renderBouquet(t) {
   }
   for (const it of items) {
     if (it.z < -0.35) continue;                                  // อยู่หลังช่อ มองไม่เห็น
-    const sh = 0.55 + 0.45 * clamp((it.z + 0.35) / 1.35, 0, 1);  // ยิ่งอยู่หลังยิ่งมืด
+    const sh = 0.7 + 0.3 * clamp((it.z + 0.35) / 1.35, 0, 1);    // ยิ่งอยู่หลังยิ่งมืด (ไม่มืดจนตัวอักษรบาง)
     const sc = 1 + 0.12 * it.z;                                  // ยิ่งอยู่หน้ายิ่งใหญ่
     const o = it.o;
     if (it.type === 0) {
@@ -235,9 +236,21 @@ function renderBouquet(t) {
   }
 
   // กระดาษหน้า: เลื่อนขึ้นมาห่อโคนช่อ
-  // กระดาษหน้า 2 แผ่น หมุนเข้ามาห่อจากด้านข้าง
-  const wrapFront = smooth(WRAP_START + 1, WRAP_START + 4, t);
-  if (wrapFront > 0) drawFrontPaper(smooth(WRAP_START + 1, WRAP_START + 1.5, t), wrapFront);
+  // กระดาษหน้า: ตามมาจากซ้ายไปขวาเหมือนกัน ขอบที่กำลังห่อเป็นเส้นสว่าง (รอยพับของกระดาษ)
+  const wrapFront = smooth(WRAP_START + 1, WRAP_START + 3.8, t);
+  if (wrapFront > 0) {
+    const edge = -1.6 + 3.2 * wrapFront;
+    leftOf(edge, drawFrontPaper);
+    if (wrapFront < 1) {
+      octx.save();
+      octx.beginPath();                                          // ให้เส้นพับอยู่แค่ในรูปกระดาษ
+      for (const f of FLAPS) { octx.moveTo(f.pts[0][0], f.pts[0][1]); for (const q of f.pts) octx.lineTo(q[0], q[1]); octx.closePath(); }
+      octx.clip();
+      octx.strokeStyle = 'rgb(245,232,218)'; octx.lineWidth = 0.06;
+      line(edge, -0.2, edge, NECK + 0.1);
+      octx.restore();
+    }
+  }
 
   // ด้ามช่อพันริบบิ้นแดง: ค่อยๆ ยืดลงมาจากคอช่อ (มาหลังกระดาษหน้า ไม่โผล่มาโดดๆ ก่อนดอก)
   const hGrow = easeOut((t - (WRAP_START + 3)) / 2.0);
@@ -273,29 +286,10 @@ function renderBouquet(t) {
     octx.restore();
   }
 
-  // ป้ายห้อยแบบญี่ปุ่น: เชือกเส้นเดียวจากปมโบว์ -> แผ่นกระดาษแนวตั้งกว้าง 3 ตัวอักษร -> พู่ข้างล่าง
-  // (ตัวหนังสือบนป้ายใส่ทีหลังใน ascii.js ทีละแถว ให้ยังเป็น ASCII ทั้งหมด)
+  // ป้ายห้อย: ทั้งชิ้น (เชือก กรอบ ตัวหนังสือ พู่) วาดเป็นตัวอักษรใน ascii.js — ที่นี่บอกแค่ว่าถึงขั้นไหนแล้ว
   let tag = null;
   const gT = smooth(WRAP_START + 5, WRAP_START + 6, t);
-  if (gT > 0) {
-    const swing = Math.sin(t * 1.1) * 0.03;                       // แกว่งเบาๆ
-    const ax = 0.05, ay = NECK + 0.06;                            // ปมโบว์
-    const tx = 0.58 + swing, ty = NECK + 0.3;                     // หัวป้าย (ห่างจากก้าน)
-    octx.strokeStyle = 'rgb(225,215,200)'; octx.lineWidth = 0.04;
-    octx.beginPath(); octx.moveTo(ax, ay); octx.lineTo(ax + (tx - ax) * gT, ay + (ty - ay) * gT); octx.stroke();
-    if (gT >= 1) {
-      const a = smooth(WRAP_START + 6, WRAP_START + 6.8, t);
-      const cw = 1 / B.R, ch = 1 / (B.R * ASP);                   // 1 ช่องตัวอักษร = กี่หน่วยรัศมีช่อ
-      const w = 3 * cw, h = (TAG_TEXT.length + 2) * ch;           // กว้าง 3 ช่อง สูงเท่าข้อความ + ขอบบนล่าง
-      octx.globalAlpha = a;
-      octx.fillStyle = 'rgb(196,138,148)';
-      octx.fillRect(tx - w / 2, ty, w, h);
-      octx.strokeStyle = 'rgb(130,45,62)'; octx.lineWidth = 0.035;   // พู่ห้อยใต้ป้าย
-      line(tx, ty + h, tx, ty + h + 3 * ch);
-      octx.globalAlpha = 1;
-      tag = { x: tx, y: ty, a };
-    }
-  }
+  if (gT > 0) tag = { string: gT, a: smooth(WRAP_START + 6, WRAP_START + 6.8, t) };
 
   // กลีบร่วง
   let falling = 0;

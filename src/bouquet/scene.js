@@ -7,7 +7,7 @@
 function buildScene() {
   const rnd = seeded(7);
   const flowers = [];
-  const N = 25, golden = Math.PI * (3 - Math.sqrt(5));
+  const N = 15, golden = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < N; i++) {                // จุดบนโดมแบบ fibonacci -> ดอกกระจายสวย ไม่ซ้อนกัน
     const u = i / (N - 1), z = 1 - u * 0.85, rr = Math.sqrt(1 - z * z), a = i * golden;
     const g = i === 0 ? 0 : ORDER[i % ORDER.length];       // ดอกกลางเป็นสีแดงเสมอ
@@ -15,7 +15,7 @@ function buildScene() {
     const appear = GROUP_START + g * GROUP_GAP + rnd() * 0.5;  // แต่ละดอกในกลุ่มต่างกันเล็กน้อย
     flowers.push({
       p: [Math.cos(a) * rr * 1.3, Math.sin(a) * rr * 0.9 - 0.3, z],
-      r: i === 0 ? 0.42 : 0.27 + rnd() * 0.08,
+      r: i === 0 ? 0.5 : 0.36 + rnd() * 0.08,       // ดอกน้อยลงแต่ใหญ่ขึ้น -> เห็นกลีบซ้อนชัด
       c: shades[(rnd() * shades.length) | 0],
       group: g,
       t0: appear,                                 // เริ่มลอยขึ้น
