@@ -253,16 +253,28 @@ function renderBouquet(t) {
     octx.restore();
   }
 
-  // ป้ายห้อย: เชือกเส้นเดียวจากปมโบว์ ปลายเชือกเป็นการ์ด "i love you" (การ์ดวาดใน ascii.js ให้ตัวหนังสือคม)
+  // ป้ายห้อยแบบญี่ปุ่น: เชือกเส้นเดียวจากปมโบว์ -> แผ่นกระดาษแนวตั้งกว้าง 3 ตัวอักษร -> พู่ข้างล่าง
+  // (ตัวหนังสือบนป้ายใส่ทีหลังใน ascii.js ทีละแถว ให้ยังเป็น ASCII ทั้งหมด)
   let tag = null;
   const gT = smooth(WRAP_START + 5, WRAP_START + 6, t);
   if (gT > 0) {
-    const swing = Math.sin(t * 1.1) * 0.05;                       // แกว่งเบาๆ
+    const swing = Math.sin(t * 1.1) * 0.03;                       // แกว่งเบาๆ
     const ax = 0.05, ay = NECK + 0.06;                            // ปมโบว์
-    const tx = 0.5 + swing, ty = NECK + 0.62;                     // รูเจาะของการ์ด
+    const tx = 0.58 + swing, ty = NECK + 0.3;                     // หัวป้าย (ห่างจากก้าน)
     octx.strokeStyle = 'rgb(225,215,200)'; octx.lineWidth = 0.04;
     octx.beginPath(); octx.moveTo(ax, ay); octx.lineTo(ax + (tx - ax) * gT, ay + (ty - ay) * gT); octx.stroke();
-    if (gT >= 1) tag = { x: tx, y: ty, rot: swing * 1.5, a: smooth(WRAP_START + 6, WRAP_START + 6.8, t) };
+    if (gT >= 1) {
+      const a = smooth(WRAP_START + 6, WRAP_START + 6.8, t);
+      const cw = 1 / B.R, ch = 1 / (B.R * ASP);                   // 1 ช่องตัวอักษร = กี่หน่วยรัศมีช่อ
+      const w = 3 * cw, h = (TAG_TEXT.length + 2) * ch;           // กว้าง 3 ช่อง สูงเท่าข้อความ + ขอบบนล่าง
+      octx.globalAlpha = a;
+      octx.fillStyle = 'rgb(196,138,148)';
+      octx.fillRect(tx - w / 2, ty, w, h);
+      octx.strokeStyle = 'rgb(130,45,62)'; octx.lineWidth = 0.035;   // พู่ห้อยใต้ป้าย
+      line(tx, ty + h, tx, ty + h + 3 * ch);
+      octx.globalAlpha = 1;
+      tag = { x: tx, y: ty, a };
+    }
   }
 
   // กลีบร่วง

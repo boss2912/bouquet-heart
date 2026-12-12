@@ -65,31 +65,24 @@ function drawAscii(frame, dissolve, now) {
       count++;
     }
   }
-  if (frame.tag) drawTagCard(frame.tag, dissolve);
+  if (frame.tag) drawTagLetters(frame.tag, dissolve);
   return count;
 }
 
-// การ์ดป้าย "i love you" ปลายเชือก: วาดเป็นรูปจริง (ไม่ใช่ ASCII) ตัวหนังสือจะได้อ่านชัด
-function drawTagCard(tag, dissolve) {
-  const alpha = tag.a * (1 - clamp(dissolve / 1.1, 0, 1));
-  if (alpha <= 0.01) return;
-  const unit = B.R * cellW;                                  // 1 หน่วยรัศมีช่อ = กี่พิกเซลบนจอ
-  const hx = gx + (B.cx + tag.x * B.R) * cellW;              // ตำแหน่งรูเจาะบนจอ
-  const hy = gy + (B.cy + tag.y * B.R) * ASP * cellH;
-  const w = 0.8 * unit, h = 0.27 * unit, r = h * 0.18;
-  ctx.save();
-  ctx.translate(hx, hy); ctx.rotate(tag.rot);
-  ctx.globalAlpha = alpha;
-  ctx.beginPath();                                           // การ์ดมุมมน: รูเจาะอยู่ที่ (0, 0)
-  ctx.roundRect ? ctx.roundRect(-h * 0.35, -h / 2, w, h, r) : ctx.rect(-h * 0.35, -h / 2, w, h);
-  ctx.fillStyle = 'rgb(232,218,198)'; ctx.fill();
-  ctx.strokeStyle = 'rgb(150,112,100)'; ctx.lineWidth = 1; ctx.stroke();
-  ctx.fillStyle = '#000';
-  ctx.beginPath(); ctx.arc(0, 0, h * 0.09, 0, 6.2832); ctx.fill();
-  ctx.fillStyle = 'rgb(125,30,52)';
-  ctx.font = `600 ${Math.max(9, Math.min(h * 0.5, w / 6.5)).toFixed(1)}px Georgia, "Times New Roman", serif`;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('i love you', -h * 0.35 + w / 2 + h * 0.12, h * 0.04);
-  ctx.restore();
-  ctx.textAlign = 'left';
+// ตัวหนังสือบนป้ายห้อย: เขียนแนวตั้ง 1 ตัวต่อแถว ตรงคอลัมน์กลางของป้าย
+function drawTagLetters(tag, dissolve) {
+  const c = Math.floor(B.cx + tag.x * B.R);                  // ช่องที่มีจุดกึ่งกลางป้ายอยู่ = คอลัมน์กลาง
+  const r0 = Math.floor((B.cy + tag.y * B.R) * ASP) + 1;     // แถวแรกของตัวหนังสือ (เว้นขอบบน 1 แถว)
+  ctx.font = asciiFont; ctx.textBaseline = 'top';
+  for (let k = 0; k < TAG_TEXT.length; k++) {
+    const j = r0 + k;
+    if (c < 0 || c >= cols || j < 0 || j >= rows) continue;
+    if (dissolve > 0 && thr[j * cols + c] < dissolve) continue;   // สลายไปพร้อมช่อ
+    const x = gx + c * cellW, y = gy + j * cellH;
+    ctx.fillStyle = '#000'; ctx.fillRect(x, y, cellW + 0.5, cellH + 0.5);
+    ctx.fillStyle = `rgba(196,138,148,${(0.35 * tag.a).toFixed(3)})`; ctx.fillRect(x, y, cellW + 0.5, cellH + 0.5);
+    if (TAG_TEXT[k] === ' ') continue;
+    ctx.fillStyle = `rgba(245,235,225,${tag.a.toFixed(2)})`;
+    ctx.fillText(TAG_TEXT[k], x, y);
+  }
 }
