@@ -9,10 +9,10 @@ const NECK = 1.05;                                       // ตำแหน่�
 const STEM = [90, 132, 88];                              // สีก้าน: เขียวเสจหม่น เข้ากับใบ
 const BOTTOM_STEMS = [[90, 132, 88], [105, 145, 98], [75, 115, 80]];
 
-function petal(x, y, rx, ry, a, fill, edge) {
-  octx.fillStyle = fill;
-  octx.beginPath(); octx.ellipse(x, y, rx, ry, a, 0, 6.2832); octx.fill();
-  octx.strokeStyle = edge; octx.stroke();
+function petal(x, y, rx, ry, a, fill, edge, g = octx) {
+  g.fillStyle = fill;
+  g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, 6.2832); g.fill();
+  g.strokeStyle = edge; g.stroke();
 }
 const easeOut = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);   // เริ่มเร็วแล้วค่อยๆ ชะลอ ไม่มีเด้ง
 
@@ -26,13 +26,13 @@ const LAYERS = [
   { n: 7, d: 0.59, rx: 0.47, ry: 0.34, k: 0.80 }
 ];
 const layerOpen = (open, i) => easeOut((open - i * 0.16) / 0.36);   // ชั้นที่ i เริ่มคลี่ที่ open = 0.16·i
-function drawRose(x, y, r, c, sh, spin, open) {
+function drawRose(x, y, r, c, sh, spin, open, g = octx) {   // g = ผืนที่จะวาดลง
   if (r <= 0.005) return;
   // วงมืดรอบดอก: กลายเป็นช่องว่างใน ASCII -> ดอกแยกจากดอกข้างๆ ชัด ไม่กลืนเป็นก้อนเดียว
   let extent = 0.2;
   LAYERS.forEach((L, i) => { extent = Math.max(extent, (L.d + L.rx) * layerOpen(open, i)); });
-  octx.fillStyle = 'rgb(6,6,6)';
-  octx.beginPath(); octx.arc(x, y, r * (extent + 0.13), 0, 6.2832); octx.fill();
+  g.fillStyle = 'rgb(6,6,6)';
+  g.beginPath(); g.arc(x, y, r * (extent + 0.13), 0, 6.2832); g.fill();
 
   const edge = col(c, 0.2 * sh);
   for (let i = LAYERS.length - 1; i >= 0; i--) {              // วาดชั้นนอกก่อน ชั้นในทับข้างบน
@@ -42,26 +42,41 @@ function drawRose(x, y, r, c, sh, spin, open) {
       const a = spin + i * 0.55 + k * 2 * Math.PI / L.n;
       const d = r * L.d * ro, rx = r * L.rx * (0.45 + 0.55 * ro), ry = r * L.ry * (0.45 + 0.55 * ro);
       const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
-      octx.lineWidth = r * 0.13;
-      petal(px, py, rx, ry, a, col(c, L.k * sh), edge);
+      g.lineWidth = r * 0.13;
+      petal(px, py, rx, ry, a, col(c, L.k * sh), edge, g);
       // ขอบกลีบที่ม้วนออก สีอ่อนกว่า -> เห็นเป็นกลีบกุหลาบซ้อนกัน
-      octx.fillStyle = col(c, (L.k + 0.3) * sh);
-      octx.beginPath();
-      octx.ellipse(px + Math.cos(a) * rx * 0.45, py + Math.sin(a) * rx * 0.45, rx * 0.42, ry * 0.4, a, 0, 6.2832);
-      octx.fill();
+      g.fillStyle = col(c, (L.k + 0.3) * sh);
+      g.beginPath();
+      g.ellipse(px + Math.cos(a) * rx * 0.45, py + Math.sin(a) * rx * 0.45, rx * 0.42, ry * 0.4, a, 0, 6.2832);
+      g.fill();
     }
   }
   // ตูมกลางดอก + เส้นก้นหอย (ตอนยังไม่บานจะเห็นแค่ส่วนนี้)
-  octx.fillStyle = col(c, 0.95 * sh);
-  octx.beginPath(); octx.arc(x, y, r * 0.15, 0, 6.2832); octx.fill();
-  octx.strokeStyle = edge; octx.lineWidth = r * 0.07;
-  octx.beginPath();
+  g.fillStyle = col(c, 0.95 * sh);
+  g.beginPath(); g.arc(x, y, r * 0.15, 0, 6.2832); g.fill();
+  g.strokeStyle = edge; g.lineWidth = r * 0.07;
+  g.beginPath();
   for (let a = 0; a <= 4 * Math.PI; a += 0.3) {
     const rr = r * 0.15 * (1 - a / (4 * Math.PI));
     const px = x + Math.cos(a + spin) * rr, py = y + Math.sin(a + spin) * rr;
-    if (a === 0) octx.moveTo(px, py); else octx.lineTo(px, py);
+    if (a === 0) g.moveTo(px, py); else g.lineTo(px, py);
   }
-  octx.stroke();
+  g.stroke();
+}
+// ดอกที่บานครบแล้วหน้าตาไม่เปลี่ยน -> วาดครั้งเดียวเก็บเป็นรูป แล้วแปะรูปนั้นทุกเฟรม
+// (วัดแล้ว: การวาดกลีบใหม่ทุกเฟรม ~75 ชิ้นต่อดอก x 25 ดอก กินเวลาราว 2 ใน 3 ของทั้งเฟรม)
+function roseSprite(o, r, sh) {
+  const key = `${B.R}|${ASP}|${ssNow}`;                      // ขนาดจอ/ความละเอียดเปลี่ยน = วาดรูปใหม่
+  if (o.sprite && o.sprite.key === key) return o.sprite;
+  const half = r * 1.3;                                      // ครอบวงมืดรอบดอกได้พอดี
+  const sx = B.R * ssNow, sy = B.R * ASP * ssNow;            // พิกเซลต่อ 1 หน่วยรัศมีช่อ
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil(half * 2 * sx); cv.height = Math.ceil(half * 2 * sy);
+  const g = cv.getContext('2d');
+  g.setTransform(sx, 0, 0, sy, cv.width / 2, cv.height / 2);
+  drawRose(0, 0, r, o.c, sh, o.spin, 1, g);
+  o.sprite = { key, cv, w: cv.width / sx, h: cv.height / sy };
+  return o.sprite;
 }
 function drawLeaf(x, y, ang, len, c, sh) {
   if (len <= 0.005) return;
@@ -202,10 +217,15 @@ function renderBouquet(t) {
     if (it.type === 0) {
       // วาดในวงกลมที่ค่อยๆ ขยายจากกลางดอก -> เหมือนปากกาเขียนออกมา ขนาดดอกจริงไม่เปลี่ยน
       const r = o.r * sc;
-      octx.save();
-      octx.beginPath(); octx.arc(it.x, it.y, r * 1.25 * it.reveal + 0.001, 0, 6.2832); octx.clip();
-      drawRose(it.x, it.y, r, o.c, sh, o.spin + theta, it.op);
-      octx.restore();
+      if (it.op >= 1 && it.reveal >= 1) {                        // บานครบแล้ว: แปะรูปที่เก็บไว้
+        const sp = roseSprite(o, r, sh);
+        octx.drawImage(sp.cv, it.x - sp.w / 2, it.y - sp.h / 2, sp.w, sp.h);
+      } else {                                                   // ยังบานอยู่: วาดสดทีละกลีบ
+        octx.save();
+        octx.beginPath(); octx.arc(it.x, it.y, r * 1.25 * it.reveal + 0.001, 0, 6.2832); octx.clip();
+        drawRose(it.x, it.y, r, o.c, sh, o.spin, it.op);
+        octx.restore();
+      }
     } else if (it.type === 1) {
       drawLeaf(it.x, it.y, Math.atan2(it.y + 0.3, it.x / 1.3) + Math.sin(t * 0.9 + o.len * 40) * 0.05, o.len * it.g, o.c, sh);
     } else {

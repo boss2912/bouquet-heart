@@ -7,6 +7,22 @@
    ===================================================================== */
 let smoothBuf = null, lastNow = 0;   // สีที่ผสมข้ามเฟรมแล้ว (ทำให้ตัวอักษรเปลี่ยนนุ่มๆ ไม่กระพริบ)
 
+// ---- ของที่ใช้ซ้ำเพื่อความเร็ว (วัดแล้ว: เดิมสร้างสตริงสี ~5,000 ตัว/เฟรม + วาดสี่เหลี่ยมทีละช่อง) ----
+let tintCv = null, tintCtx = null, tintImg = null;   // พื้นสีจางหลังตัวอักษร: เขียนเป็นภาพเล็ก แล้วขยายวาดทีเดียว
+const styleCache = new Map();                         // สตริงสีที่เคยสร้างแล้ว (ปัดสีให้ซ้ำกันได้)
+function rgbaStyle(r, g, b, a) {
+  const ai = Math.round(a * 20);                      // ความทึบ 21 ระดับ ตาแยกไม่ออก
+  const key = ((r >> 2) << 18) | ((g >> 2) << 12) | ((b >> 2) << 6) | ai;
+  let st = styleCache.get(key);
+  if (!st) {
+    if (styleCache.size > 20000) styleCache.clear();
+    st = `rgba(${r & ~3},${g & ~3},${b & ~3},${ai / 20})`;
+    styleCache.set(key, st);
+  }
+  return st;
+}
+const jobX = [], jobY = [], jobCh = [], jobSt = [];  // รายการตัวอักษรที่จะวาดในเฟรมนี้
+
 function drawAscii(frame, dissolve, now) {
   // ผสมสีเฟรมนี้เข้ากับเฟรมก่อนๆ: ค่าใหม่ค่อยๆ ไหลเข้าแทนค่าเก่าภายในราว SMOOTH_TAU วินาที
   if (!smoothBuf || smoothBuf.length !== frame.data.length || now < lastNow) {
@@ -18,7 +34,12 @@ function drawAscii(frame, dissolve, now) {
   }
   lastNow = now;
   const d = smoothBuf;
-  ctx.font = asciiFont; ctx.textBaseline = 'top';
+  if (!tintCv || tintCv.width !== cols || tintCv.height !== rows) {
+    tintCv = document.createElement('canvas'); tintCv.width = cols; tintCv.height = rows;
+    tintCtx = tintCv.getContext('2d'); tintImg = tintCtx.createImageData(cols, rows);
+  }
+  const tint = tintImg.data;
+  tint.fill(0);
   let count = 0;
 
   for (let j = 0; j < rows; j++) {
@@ -32,8 +53,9 @@ function drawAscii(frame, dissolve, now) {
         if (th < dissolve) continue;                       // หายไปแล้ว
         if (th < dissolve + 0.1) {                         // กำลังจะหาย -> กลายเป็นโค้ดสีเขียว/ฟ้า
           const step = (now * 6) | 0;                      // เปลี่ยนตัวอักษร 6 ครั้ง/วินาที ไม่ใช่ทุกเฟรม
-          ctx.fillStyle = (idx + step) % 2 ? '#5fc796' : '#62a9cc';
-          ctx.fillText(GLITCH[(idx * 7 + step) % GLITCH.length], x, y);
+          jobX[count] = x; jobY[count] = y;
+          jobCh[count] = GLITCH[(idx * 7 + step) % GLITCH.length];
+          jobSt[count] = (idx + step) % 2 ? '#5fc796' : '#62a9cc';
           count++; continue;
         }
       }
@@ -58,12 +80,22 @@ function drawAscii(frame, dissolve, now) {
       const boost = 1.1;
       const R8 = Math.min(255, r * boost) | 0, G8 = Math.min(255, g * boost) | 0, B8 = Math.min(255, b * boost) | 0;
       // พื้นจางๆ สีเดียวกันหลังตัวอักษร -> ดอกมีเนื้อสี มองออกเป็นรูปดอก (ขอบกลีบยังดำอยู่)
-      ctx.fillStyle = `rgba(${R8},${G8},${B8},${(0.26 * fade * a / 255).toFixed(3)})`;
-      ctx.fillRect(x, y, cellW + 0.5, cellH + 0.5);
-      ctx.fillStyle = `rgba(${R8},${G8},${B8},${(fade * a / 255).toFixed(2)})`;
-      ctx.fillText(ch, x, y);
+      tint[o] = R8; tint[o + 1] = G8; tint[o + 2] = B8; tint[o + 3] = 0.26 * fade * a;
+      jobX[count] = x; jobY[count] = y; jobCh[count] = ch;
+      jobSt[count] = rgbaStyle(R8, G8, B8, fade * a / 255);
       count++;
     }
+  }
+  // วาดพื้นสีทั้งหมดในครั้งเดียว (ภาพเล็ก 1 พิกเซล/ช่อง ขยายแบบไม่เบลอ) แล้วค่อยวาดตัวอักษรทับ
+  tintCtx.putImageData(tintImg, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(tintCv, gx, gy, cols * cellW, rows * cellH);
+  ctx.imageSmoothingEnabled = true;
+  ctx.font = asciiFont; ctx.textBaseline = 'top';
+  let last = '';
+  for (let n = 0; n < count; n++) {
+    if (jobSt[n] !== last) { ctx.fillStyle = jobSt[n]; last = jobSt[n]; }
+    ctx.fillText(jobCh[n], jobX[n], jobY[n]);
   }
   if (frame.tag) drawTagLetters(frame.tag, dissolve);
   return count;
