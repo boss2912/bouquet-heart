@@ -2,6 +2,7 @@
 dist/
 tests/output/
 __pycache__/
+.venv/
 
 # ไฟล์ของระบบ/เครื่องมือ
 .DS_Store

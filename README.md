@@ -33,7 +33,9 @@ is used — and it is **non-commercial**, shared for free.*
 ## ▶️ เปิดดู / Run
 
 ไม่ต้องติดตั้งอะไร — **ดับเบิลคลิก `index.html`** เปิดในเบราว์เซอร์ได้เลย
-(ดับเบิลคลิกบนหน้าเว็บ = เล่นใหม่)
+(ดับเบิลคลิกบนหน้าเว็บ = เล่นใหม่) หรือโหลดไฟล์เดียวจาก [Release v1.0](https://github.com/boss2912/bouquet-heart/releases/tag/v1.0)
+
+**วิธีติดตั้งแบบละเอียด (Windows / macOS / Conda): [`docs/INSTALL.md`](docs/INSTALL.md)**
 
 *No install needed — just open `index.html` in a browser. Double-click the page to replay.*
 
