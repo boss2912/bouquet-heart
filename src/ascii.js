@@ -5,10 +5,16 @@
    แปลงสี -> ตัวอักษร แล้ววาดลงจอจริง
    dissolve = 0 คือปกติ, 0..1.1 คือกำลังสลาย (ช่องที่ thr < dissolve หายไปแล้ว)
    ===================================================================== */
+// สุ่มแบบกำหนดได้จาก (ช่อง, จังหวะ) -> ได้ค่า 0..1 เดิมทุกครั้งที่ถามซ้ำ ไม่ต้องเก็บสถานะ
+function hash2(i, s) {
+  let x = (Math.imul(i, 374761393) + Math.imul(s, 668265263)) | 0;
+  x = Math.imul(x ^ (x >>> 13), 1274126177);
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+}
+
 let smoothBuf = null, lastNow = 0;   // สีที่ผสมข้ามเฟรมแล้ว (ทำให้ตัวอักษรเปลี่ยนนุ่มๆ ไม่กระพริบ)
 
-// ---- ของที่ใช้ซ้ำเพื่อความเร็ว (วัดแล้ว: เดิมสร้างสตริงสี ~5,000 ตัว/เฟรม + วาดสี่เหลี่ยมทีละช่อง) ----
-let tintCv = null, tintCtx = null, tintImg = null;   // พื้นสีจางหลังตัวอักษร: เขียนเป็นภาพเล็ก แล้วขยายวาดทีเดียว
+// ---- ของที่ใช้ซ้ำเพื่อความเร็ว (วัดแล้ว: เดิมสร้างสตริงสี ~5,000 ตัว/เฟรม) ----
 const styleCache = new Map();                         // สตริงสีที่เคยสร้างแล้ว (ปัดสีให้ซ้ำกันได้)
 function rgbaStyle(r, g, b, a) {
   const ai = Math.round(a * 20);                      // ความทึบ 21 ระดับ ตาแยกไม่ออก
@@ -34,12 +40,6 @@ function drawAscii(frame, dissolve, now) {
   }
   lastNow = now;
   const d = smoothBuf;
-  if (!tintCv || tintCv.width !== cols || tintCv.height !== rows) {
-    tintCv = document.createElement('canvas'); tintCv.width = cols; tintCv.height = rows;
-    tintCtx = tintCv.getContext('2d'); tintImg = tintCtx.createImageData(cols, rows);
-  }
-  const tint = tintImg.data;
-  tint.fill(0);
   let count = 0;
 
   for (let j = 0; j < rows; j++) {
@@ -66,29 +66,29 @@ function drawAscii(frame, dissolve, now) {
       // ความหนาตัวอักษร = ความแรงของสี (ช่องสีที่สว่างที่สุด) ไม่ใช่ความสว่างรวม
       // ไม่งั้นกุหลาบสีไวน์/เบอร์กันดีที่มืดแต่สีแน่น จะได้ตัวบางๆ - = จนดูไม่ออกว่าเป็นดอก
       const dens = Math.min(1, (mx - 25) / 150);
-      let ch = RAMP[Math.min(RAMP.length - 1, (dens * (RAMP.length - 1)) | 0)];
+      // ตัวรหัสวิ้งๆ เปลี่ยนไปเรื่อยๆ: แต่ละช่องสุ่มเปลี่ยนเป็นตัวข้างเคียง (±2 ระดับ ความหนาใกล้เดิม รูปดอกไม่เสีย)
+      // ด้วยจังหวะของตัวเอง 2–5.6 ครั้ง/วินาที -> ไม่กระพริบพร้อมกันทั้งจอ
+      const tick = Math.floor(now * (2 + (idx % 7) * 0.6) + (idx % 13) * 0.37);
+      const base = Math.min(RAMP.length - 1, (dens * (RAMP.length - 1)) | 0);
+      const kk = Math.max(0, Math.min(RAMP.length - 1, base + Math.round((hash2(idx, tick) - 0.5) * 4.4)));
+      let ch = RAMP[kk];
 
       // "กำลังเขียน": ช่องที่เพิ่งมีตัวอักษรครั้งแรก เริ่มจากจุดหมึกจางๆ แล้วค่อยๆ ชัดเป็นตัวจริง
       if (seen[idx] < 0) seen[idx] = now;
       const ink = smooth(0, WRITE_TIME, now - seen[idx]);
       if (ink < 0.35) ch = ink < 0.15 ? '.' : ':';
-      const fade = 0.15 + 0.85 * ink;
+      const fade = (0.15 + 0.85 * ink) * (0.8 + 0.2 * hash2(idx, tick + 977));   // ความสว่างวิ้งเบาๆ ด้วย
 
       // สีจริงของจุดนั้น เร่งให้สดขึ้น
       const boost = 1.3;
       const R8 = Math.min(255, r * boost) | 0, G8 = Math.min(255, g * boost) | 0, B8 = Math.min(255, b * boost) | 0;
       // พื้นจางๆ สีเดียวกันหลังตัวอักษร -> ดอกมีเนื้อสี มองออกเป็นรูปดอก (ขอบกลีบยังดำอยู่)
-      tint[o] = R8; tint[o + 1] = G8; tint[o + 2] = B8; tint[o + 3] = 0.26 * fade * a;
       jobX[count] = x; jobY[count] = y; jobCh[count] = ch;
       jobSt[count] = rgbaStyle(R8, G8, B8, fade * a / 255);
       count++;
     }
   }
-  // วาดพื้นสีทั้งหมดในครั้งเดียว (ภาพเล็ก 1 พิกเซล/ช่อง ขยายแบบไม่เบลอ) แล้วค่อยวาดตัวอักษรทับ
-  tintCtx.putImageData(tintImg, 0, 0);
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(tintCv, gx, gy, cols * cellW, rows * cellH);
-  ctx.imageSmoothingEnabled = true;
+  // วาดเฉพาะตัวอักษรบนพื้นดำ (ไม่มีสี่เหลี่ยมสีรองพื้น — ดูเป็น ASCII จริงๆ แบบในคลิปต้นฉบับ)
   ctx.font = asciiFont; ctx.textBaseline = 'top';
   let last = '';
   for (let n = 0; n < count; n++) {
@@ -124,17 +124,13 @@ function drawTag(tag, dissolve, now) {
   const rot = (ox, oy, a) => [ox * Math.cos(a) - oy * Math.sin(a), ox * Math.sin(a) + oy * Math.cos(a)];
 
   ctx.font = asciiFont; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
-  const bgTint = 'rgba(150,90,105,0.3)';
   // วาด 1 ตัวอักษรที่จุด (wx, wy) เอียงตามมุม a — ถ้าช่องตารางตรงนั้นสลายไปแล้วก็ไม่วาด
   const glyph = (wx, wy, a, ch, st, bg) => {
     const c = Math.floor((wx - gx) / cellW), r = Math.floor((wy - gy) / cellH);
     if (c < 0 || c >= cols || r < 0 || r >= rows) return;
     if (dissolve > 0 && thr[r * cols + c] < dissolve) return;
     ctx.save(); ctx.translate(wx, wy); ctx.rotate(a);
-    if (bg) {
-      ctx.fillStyle = '#000'; ctx.fillRect(-cellW / 2, -cellH / 2, cellW + 0.5, cellH + 0.5);   // ลบของข้างใต้
-      ctx.fillStyle = bgTint; ctx.fillRect(-cellW / 2, -cellH / 2, cellW + 0.5, cellH + 0.5);
-    }
+    if (bg) { ctx.fillStyle = '#000'; ctx.fillRect(-cellW / 2, -cellH / 2, cellW + 0.5, cellH + 0.5); }   // ลบของข้างใต้
     if (ch !== ' ') { ctx.fillStyle = st; ctx.fillText(ch, 0, 0); }
     ctx.restore();
   };
